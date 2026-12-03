@@ -16,7 +16,6 @@ export interface User {
   canViewAll: boolean;
   /** When true, this doer can mark attendance for every employee (Attendance Manager). Admin always can too. */
   isAttendanceManager: boolean;
-  hiddenFromAttendance: boolean;
   /**
    * When true, this user is an "assistant admin": they get the full admin
    * experience (they'll normally also have role "Admin") EXCEPT the ability to

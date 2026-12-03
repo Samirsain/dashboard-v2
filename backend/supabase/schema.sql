@@ -23,7 +23,6 @@ create table if not exists public.users (
   department    text,
   role          text,
   status        text,
-  hidden_from_attendance text not null default 'false',
   password_hash text,
   created_at    text
 );
