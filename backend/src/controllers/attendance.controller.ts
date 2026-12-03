@@ -9,6 +9,7 @@ import { CHECKOUT_ALERT_HOURS } from "../utils/attendanceTime";
 import type {
   AttendanceDateQuery,
   AttendanceRangeQuery,
+  RosterVisibilityInput,
   MarkStatusInput,
   CheckInOutInput,
   RemarksInput,
@@ -51,6 +52,15 @@ export const attendanceController = {
     requireMarker(req);
     const { from, to } = req.query as unknown as AttendanceRangeQuery;
     ok(res, await attendanceService.range(from, to));
+  }),
+
+  roster: asyncHandler(async (_req: Request, res: Response) => {
+    ok(res, await attendanceService.roster());
+  }),
+
+  setRosterVisibility: asyncHandler(async (req: Request, res: Response) => {
+    const { employeeId, hiddenFromAttendance } = req.body as RosterVisibilityInput;
+    ok(res, await attendanceService.setRosterVisibility(employeeId, hiddenFromAttendance));
   }),
 
   /**

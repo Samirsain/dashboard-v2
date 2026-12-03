@@ -14,6 +14,20 @@ import type { Attendance, AttendanceStatus, User } from "../types";
 
 const entity = sheetsConfig.attendance;
 
+type RosterEmployee = Pick<User, "id" | "name" | "department" | "employeeCode" | "hiddenFromAttendance">;
+
+function isRosterEmployee(user: User): boolean {
+  return user.status === "Active" && user.role !== "MD";
+}
+
+function toRosterEmployee({ id, name, department, employeeCode, hiddenFromAttendance }: User): RosterEmployee {
+  return { id, name, department, employeeCode, hiddenFromAttendance };
+}
+
+async function listVisibleEmployees(): Promise<User[]> {
+  return (await usersService.list()).filter((user) => isRosterEmployee(user) && !user.hiddenFromAttendance);
+}
+
 /** One "checked in but never checked out" warning, joined with the employee it belongs to. */
 export interface CheckoutAlert {
   employee: User;
@@ -94,6 +108,21 @@ async function upsert(
 }
 
 export const attendanceService = {
+  async roster(): Promise<RosterEmployee[]> {
+    return (await usersService.list())
+      .filter(isRosterEmployee)
+      .map(toRosterEmployee)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  },
+
+  async setRosterVisibility(employeeId: string, hiddenFromAttendance: boolean): Promise<RosterEmployee> {
+    const user = await usersService.getById(employeeId);
+    if (!isRosterEmployee(user)) {
+      throw AppError.badRequest("Only active employees eligible for attendance can be updated.");
+    }
+    return toRosterEmployee(await usersService.update(employeeId, { hiddenFromAttendance }));
+  },
+
   async markStatus(
     employeeIds: string[],
     date: string,
@@ -288,7 +317,7 @@ export const attendanceService = {
       totalMarked: number;
     }>
   > {
-    const [users, records] = await Promise.all([usersService.list(), dataService.findAll(entity)]);
+    const [users, records] = await Promise.all([listVisibleEmployees(), dataService.findAll(entity)]);
     const inRange = records.filter((r) => {
       const date = r["Date"] as string;
       return date >= from && date <= to;
@@ -301,7 +330,6 @@ export const attendanceService = {
       byEmployee.set(employeeId, list);
     }
     return users
-      .filter((u) => u.status === "Active" && u.role !== "MD")
       .map((employee) => {
         const counts = emptyStatusMap<number>(() => 0);
         const dates = emptyStatusMap<string[]>(() => []);
@@ -330,7 +358,9 @@ export const attendanceService = {
   async pendingCheckouts(employeeId?: string, now: Date = new Date()): Promise<CheckoutAlert[]> {
     const [users, records] = await Promise.all([usersService.list(), dataService.findAll(entity)]);
     const byId = new Map(
-      users.filter((u) => u.status === "Active" && u.role !== "MD").map((u) => [u.id, u])
+      users
+        .filter((user) => isRosterEmployee(user) && (employeeId !== undefined || !user.hiddenFromAttendance))
+        .map((user) => [user.id, user])
     );
     const alerts: CheckoutAlert[] = [];
     for (const r of records) {
@@ -338,7 +368,7 @@ export const attendanceService = {
       if (employeeId && rowEmployeeId !== employeeId) continue;
       if (!isCheckoutOverdue((r["CheckIn"] as string) ?? "", (r["CheckOut"] as string) ?? "", now)) continue;
       const employee = byId.get(rowEmployeeId);
-      if (!employee) continue; // inactive/deleted employee — nothing to act on
+      if (!employee) continue;
       alerts.push({
         employee,
         attendance: toAttendance(r),
@@ -348,12 +378,11 @@ export const attendanceService = {
     return alerts.sort((a, b) => b.elapsedMinutes - a.elapsedMinutes);
   },
 
-  /** All active employees for `date`, each joined with their attendance row (or null if unmarked). */
+  /** Visible employees for `date`, each joined with their attendance row (or null if unmarked). */
   async day(date: string): Promise<Array<{ employee: User; attendance: Attendance | null }>> {
-    const [users, records] = await Promise.all([usersService.list(), dataService.findAll(entity)]);
+    const [users, records] = await Promise.all([listVisibleEmployees(), dataService.findAll(entity)]);
     const byEmployee = new Map(records.filter((r) => r["Date"] === date).map((r) => [r["Employee ID"], r]));
     return users
-      .filter((u) => u.status === "Active" && u.role !== "MD")
       .map((employee) => {
         const row = byEmployee.get(employee.id);
         return { employee, attendance: row ? toAttendance(row) : null };

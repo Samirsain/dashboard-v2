@@ -58,6 +58,10 @@ export interface AttendanceDayRow {
   attendance: Attendance | null;
 }
 
+export type AttendanceRosterEmployee = Pick<Doer, "id" | "name" | "department" | "employeeCode"> & {
+  hiddenFromAttendance: boolean;
+};
+
 export interface AttendanceRangeRow {
   employee: Doer;
   counts: Record<AttendanceStatus, number>;

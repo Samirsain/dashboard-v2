@@ -162,6 +162,7 @@ export const sheetsConfig = {
       "Can Manage Workflow": "can_manage_workflow",
       "Can Manage Forms": "can_manage_forms",
       "Can Manage Master Sheet": "can_manage_master_sheet",
+      "Hidden From Attendance": "hidden_from_attendance",
       PasswordHash: "password_hash",
       CreatedAt: "created_at",
     },

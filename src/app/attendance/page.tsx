@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MobileHeader from "@/components/MobileHeader";
 import SideNav from "@/components/SideNav";
 import AuthGuard from "@/components/AuthGuard";
 import InitialsAvatar from "@/components/InitialsAvatar";
 import EditAttendanceModal from "@/components/EditAttendanceModal";
 import AttendanceStatusDatesModal from "@/components/AttendanceStatusDatesModal";
+import AttendanceRosterModal from "@/components/AttendanceRosterModal";
+import { Button } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { formatDMY } from "@/lib/format";
 import {
@@ -21,6 +23,7 @@ import type {
   Attendance,
   AttendanceDayRow,
   AttendanceRangeRow,
+  AttendanceRosterEmployee,
   AttendanceStatus,
   CheckoutAlert,
   CheckoutAlertResponse,
@@ -104,15 +107,20 @@ function useCheckoutAlerts(): {
 } {
   const [alerts, setAlerts] = useState<CheckoutAlert[]>([]);
   const [thresholdHours, setThresholdHours] = useState(DEFAULT_ALERT_HOURS);
+  const request = useRef(0);
 
   const reload = useCallback(() => {
+    const id = ++request.current;
     api
       .get<CheckoutAlertResponse>("/attendance/alerts")
       .then((res) => {
+        if (id !== request.current) return;
         setAlerts(res?.alerts ?? []);
         setThresholdHours(res?.thresholdHours || DEFAULT_ALERT_HOURS);
       })
-      .catch(() => setAlerts([]));
+      .catch(() => {
+        if (id === request.current) setAlerts([]);
+      });
   }, []);
 
   useEffect(() => {
@@ -414,6 +422,8 @@ function EmployeeView() {
  */
 function ManagerView({ isAdmin, canEdit }: { isAdmin: boolean; canEdit: boolean }) {
   const [date, setDate] = useState(todayIso());
+  const activeDate = useRef(date);
+  const dayRequest = useRef(0);
   const [rows, setRows] = useState<AttendanceDayRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -440,6 +450,8 @@ function ManagerView({ isAdmin, canEdit }: { isAdmin: boolean; canEdit: boolean 
   const [exporting, setExporting] = useState(false);
   // The Monthly Report is folded by default; its data loads on first open.
   const [reportOpen, setReportOpen] = useState(false);
+  const [rosterOpen, setRosterOpen] = useState(false);
+  const [rosterRevision, setRosterRevision] = useState(0);
 
   /** Points the range report at one whole calendar month. */
   function pickMonth(month: number | string) {
@@ -488,27 +500,28 @@ function ManagerView({ isAdmin, canEdit }: { isAdmin: boolean; canEdit: boolean 
 
   const editable = isAdmin || date === todayIso();
 
-  async function load() {
+  const load = useCallback(async () => {
+    const id = ++dayRequest.current;
     setLoading(true);
     setError(null);
+    reloadAlerts();
     try {
-      const data = await api.get<AttendanceDayRow[]>(`/attendance/day?date=${date}`);
-      setRows(data);
-      // A check-in/out just changed — the alert list may have changed with it.
-      reloadAlerts();
+      const data = await api.get<AttendanceDayRow[]>(`/attendance/day?date=${activeDate.current}`);
+      if (id === dayRequest.current) setRows(data);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to load attendance.");
+      if (id === dayRequest.current) {
+        setError(err instanceof ApiError ? err.message : "Failed to load attendance.");
+      }
     } finally {
-      setLoading(false);
+      if (id === dayRequest.current) setLoading(false);
     }
-  }
+  }, [reloadAlerts]);
 
   useEffect(() => {
-    queueMicrotask(() => {
-      load();
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [date]);
+    activeDate.current = date;
+    queueMicrotask(load);
+    return () => { dayRequest.current += 1; };
+  }, [date, load]);
 
   const filteredRows = useMemo(() => {
     const nonAdmins = rows.filter((r) => r.employee.role !== "MD");
@@ -519,22 +532,37 @@ function ManagerView({ isAdmin, canEdit }: { isAdmin: boolean; canEdit: boolean 
 
   useEffect(() => {
     if (!reportOpen) return;
+    let current = true;
     queueMicrotask(async () => {
+      if (!current) return;
       if (!rangeFrom || !rangeTo) {
         setRangeRows([]);
+        setRangeLoading(false);
         return;
       }
       setRangeLoading(true);
       setRangeError(null);
       try {
-        setRangeRows(await api.get<AttendanceRangeRow[]>(`/attendance/range?from=${rangeFrom}&to=${rangeTo}`));
+        const data = await api.get<AttendanceRangeRow[]>(`/attendance/range?from=${rangeFrom}&to=${rangeTo}`);
+        if (current) setRangeRows(data);
       } catch (err) {
-        setRangeError(err instanceof ApiError ? err.message : "Failed to load range report.");
+        if (current) setRangeError(err instanceof ApiError ? err.message : "Failed to load range report.");
       } finally {
-        setRangeLoading(false);
+        if (current) setRangeLoading(false);
       }
     });
-  }, [rangeFrom, rangeTo, reportOpen]);
+    return () => { current = false; };
+  }, [rangeFrom, rangeTo, reportOpen, rosterRevision]);
+
+  function handleRosterChange(employee: AttendanceRosterEmployee) {
+    if (employee.hiddenFromAttendance) {
+      setRows((list) => list.filter((row) => row.employee.id !== employee.id));
+      setRangeRows((list) => list.filter((row) => row.employee.id !== employee.id));
+      setReportDoer((selected) => selected === employee.id ? "" : selected);
+    }
+    setRosterRevision((revision) => revision + 1);
+    void load();
+  }
 
   async function handleCheckIn(employeeId: string) {
     setBusy(employeeId);
@@ -613,8 +641,6 @@ function ManagerView({ isAdmin, canEdit }: { isAdmin: boolean; canEdit: boolean 
         }
       />
 
-      {/* Only the everyday controls up top: which day you're marking, and a
-          name search. The report period lives inside the Monthly Report. */}
       <div className="flex flex-wrap items-center gap-2">
         <input
           type="date"
@@ -634,6 +660,9 @@ function ManagerView({ isAdmin, canEdit }: { isAdmin: boolean; canEdit: boolean 
           aria-label="Search employee"
           className={`${fieldCls} ml-auto min-w-[220px] max-md:ml-0 max-md:min-w-0 max-md:flex-1`}
         />
+        {user?.role === "MD" && (
+          <Button onClick={() => setRosterOpen(true)}>Manage Attendance List</Button>
+        )}
       </div>
 
       <div className="w-full bg-surface-container-lowest border-2 border-on-surface overflow-x-auto">
@@ -944,6 +973,10 @@ function ManagerView({ isAdmin, canEdit }: { isAdmin: boolean; canEdit: boolean 
         </div>
       </div>
       </details>
+
+      {rosterOpen && user?.role === "MD" && (
+        <AttendanceRosterModal onClose={() => setRosterOpen(false)} onChanged={handleRosterChange} />
+      )}
 
       {datesModal && (
         <AttendanceStatusDatesModal
