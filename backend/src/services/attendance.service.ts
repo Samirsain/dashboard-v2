@@ -53,8 +53,8 @@ function toAttendance(record: SheetRecord): Attendance {
 }
 
 async function findRow(employeeId: string, date: string): Promise<SheetRecord | null> {
-  const records = await dataService.findAll(entity);
-  return records.find((r) => r["Employee ID"] === employeeId && r["Date"] === date) ?? null;
+  const records = await dataService.findWhere(entity, "Employee ID", employeeId);
+  return records.find((r) => r["Date"] === date) ?? null;
 }
 
 async function upsert(
@@ -264,9 +264,8 @@ export const attendanceService = {
   },
 
   async history(employeeId: string): Promise<Attendance[]> {
-    const records = await dataService.findAll(entity);
+    const records = await dataService.findWhere(entity, "Employee ID", employeeId);
     return records
-      .filter((r) => r["Employee ID"] === employeeId)
       .map(toAttendance)
       .sort((a, b) => b.date.localeCompare(a.date));
   },

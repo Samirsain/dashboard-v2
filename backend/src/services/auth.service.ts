@@ -2,7 +2,7 @@ import jwt from "jsonwebtoken";
 import { env } from "../config/env";
 import { AppError } from "../utils/AppError";
 import { usersService } from "./users.service";
-import type { JwtClaims, User, UserRole } from "../types";
+import type { JwtClaims, User } from "../types";
 
 export const authService = {
   async login(identifier: string, password: string): Promise<{ token: string; user: User }> {
@@ -36,39 +36,6 @@ export const authService = {
       canManageMasterSheet: user.canManageMasterSheet,
     });
     return { token, user: publicUser };
-  },
-
-  async register(input: {
-    name: string;
-    mobile: string;
-    email: string;
-    password: string;
-    department: string;
-    role: UserRole;
-  }): Promise<{ token: string; user: User }> {
-    const user = await usersService.create({
-      ...input,
-      status: "Active",
-    });
-    const token = signToken({
-      sub: user.id,
-      email: user.email,
-      employeeCode: user.employeeCode,
-      role: user.role,
-      canViewAll: user.canViewAll,
-      isAttendanceManager: user.isAttendanceManager,
-      isAssistant: user.isAssistant,
-      canDeleteTask: user.canDeleteTask,
-      canManageDoers: user.canManageDoers,
-      canViewTeamPerformance: user.canViewTeamPerformance,
-      canEditAttendance: user.canEditAttendance,
-      canAccessAllTasks: user.canAccessAllTasks,
-      canAccessInventory: user.canAccessInventory,
-      canManageWorkflow: user.canManageWorkflow,
-      canManageForms: user.canManageForms,
-      canManageMasterSheet: user.canManageMasterSheet,
-    });
-    return { token, user };
   },
 };
 

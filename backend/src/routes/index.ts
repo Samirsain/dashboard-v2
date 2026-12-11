@@ -14,7 +14,9 @@ import ticketRoutes from "./ticket.routes";
 import attendanceRoutes from "./attendance.routes";
 import imsRoutes from "./ims.routes";
 import performanceRoutes from "./performance.routes";
-import { hasGoogleCredentials, hasSupabaseCredentials } from "../config/env";
+import leaveRoutes from "./leave.routes";
+import notificationsRoutes from "./notifications.routes";
+import { hasGoogleCredentials, hasPushCredentials, hasSupabaseCredentials } from "../config/env";
 
 const router = Router();
 
@@ -26,6 +28,7 @@ router.get("/health", (_req, res) => {
       database: hasSupabaseCredentials() ? "supabase" : "unconfigured",
       supabaseConfigured: hasSupabaseCredentials(),
       googleSheetsBackupConfigured: hasGoogleCredentials(),
+      pushConfigured: hasPushCredentials(),
       time: new Date().toISOString(),
     },
   });
@@ -46,5 +49,7 @@ router.use("/tickets", ticketRoutes);
 router.use("/attendance", attendanceRoutes);
 router.use("/ims", imsRoutes);
 router.use("/performance", performanceRoutes);
+router.use("/leave", leaveRoutes);
+router.use("/notifications", notificationsRoutes);
 
 export default router;

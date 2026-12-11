@@ -3,7 +3,7 @@ import rateLimit from "express-rate-limit";
 import { authController } from "../controllers/auth.controller";
 import { validate } from "../middleware/validate.middleware";
 import { requireAuth } from "../middleware/auth.middleware";
-import { loginSchema, registerSchema } from "../validation/auth.schema";
+import { loginSchema } from "../validation/auth.schema";
 
 const router = Router();
 
@@ -20,7 +20,7 @@ const loginLimiter = rateLimit({
 });
 
 router.post("/login", loginLimiter, validate({ body: loginSchema }), authController.login);
-router.post("/register", validate({ body: registerSchema }), authController.register);
+// No public sign-up: accounts are created by MD/PC in Settings (POST /users).
 router.get("/me", requireAuth, authController.me);
 
 export default router;

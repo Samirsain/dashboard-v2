@@ -99,7 +99,7 @@ export const api = {
   post: <T>(path: string, body?: unknown) => write<T>(path, "POST", body),
   patch: <T>(path: string, body?: unknown) => write<T>(path, "PATCH", body),
   delete: <T>(path: string) => write<T>(path, "DELETE"),
-  /** Login/register don't send an existing token — nothing to attach yet. */
+  /** Login doesn't send an existing token — nothing to attach yet. */
   public: {
     post: <T>(path: string, body?: unknown) => request<T>(path, { method: "POST", body, auth: false }),
   },

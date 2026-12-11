@@ -57,8 +57,21 @@ export const env = {
     timezone: optional("SCHEDULER_TIMEZONE", "Asia/Kolkata"),
   },
 
+  // Web Push (browser/phone notifications). Generate once with
+  // `npx web-push generate-vapid-keys`. Unset = notifications switched off.
+  push: {
+    publicKey: requiredAtRuntime("VAPID_PUBLIC_KEY"),
+    privateKey: requiredAtRuntime("VAPID_PRIVATE_KEY"),
+    // Contact for the push services, "mailto:you@company.com" or an https URL.
+    subject: optional("VAPID_SUBJECT", "mailto:admin@example.com"),
+  },
+
   logLevel: optional("LOG_LEVEL", "info"),
 };
+
+export function hasPushCredentials(): boolean {
+  return Boolean(env.push.publicKey && env.push.privateKey);
+}
 
 export function hasSupabaseCredentials(): boolean {
   return Boolean(env.supabase.url && env.supabase.serviceRoleKey);

@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth-context";
 import { canAccessAllTasks, canAccessInventory, canViewTeamPerformance } from "@/lib/access";
 import BrandLogo from "@/components/BrandLogo";
 import GoogleFormsIcon from "@/components/GoogleFormsIcon";
+import NotificationBell from "@/components/NotificationBell";
 
 type NavKey =
   | "dashboard"
@@ -16,6 +17,7 @@ type NavKey =
   | "master-sheet"
   | "forms"
   | "attendance"
+  | "leave"
   | "team-performance"
   | "settings"
   | "help-ticket"
@@ -227,6 +229,19 @@ export default function SideNav({ active }: { active: NavKey }) {
             }
           />
 
+          <NavItem
+            href="/leave"
+            active={active === "leave"}
+            expanded={expanded}
+            onNavigate={closeNav}
+            label="Leave & Holidays"
+            icon={
+              <span className="material-symbols-outlined" data-icon="event_busy">
+                event_busy
+              </span>
+            }
+          />
+
           {/* Team Performance — MD only, a PC never sees the scoreboard */}
           {canViewTeamPerformance(user) && (
             <NavItem
@@ -248,7 +263,7 @@ export default function SideNav({ active }: { active: NavKey }) {
         {user && (
           <div
             className={`border-t-2 border-on-surface flex items-center gap-2 ${
-              expanded ? "justify-between px-4 py-3" : "justify-center py-3"
+              expanded ? "justify-between px-4 py-3" : "flex-col justify-center py-3"
             }`}
             title={expanded ? undefined : `${user.name} · ${user.employeeCode || user.role}`}
           >
@@ -266,6 +281,7 @@ export default function SideNav({ active }: { active: NavKey }) {
                 {user.name?.[0] ?? "?"}
               </span>
             )}
+            <NotificationBell className="shrink-0 h-9 w-9" />
           </div>
         )}
       </nav>

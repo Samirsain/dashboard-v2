@@ -377,6 +377,33 @@ export interface TicketDashboardStats {
   completedToday: number;
 }
 
+// ---- Leave & Holidays ------------------------------------------------------
+
+/** A company holiday. Mirrors backend/src/types/index.ts. */
+export interface Holiday {
+  date: string; // YYYY-MM-DD
+  name: string;
+}
+
+export type LeaveType = "Full Day" | "Half Day";
+export type LeaveStatus = "Pending" | "Approved" | "Rejected";
+
+export interface LeaveRequest {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  fromDate: string;
+  toDate: string;
+  type: LeaveType;
+  reason: string;
+  status: LeaveStatus;
+  decidedBy: string;
+  decidedByName: string;
+  decidedAt: string;
+  decisionNote: string;
+  createdAt: string;
+}
+
 // ---- IMS (Inventory Management System) ------------------------------------
 
 export interface ImsItem {

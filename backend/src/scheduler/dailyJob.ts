@@ -1,13 +1,16 @@
 import { checklistService } from "../services/checklist.service";
 import { tasksService } from "../services/tasks.service";
 import { activityService } from "../services/activity.service";
+import { holidaysService } from "../services/holidays.service";
 import { hasGoogleCredentials } from "../config/env";
 import { shouldGenerateRecurringTask, todayIso } from "../utils/date";
 import { logger } from "../utils/logger";
 
 async function generateRecurringTasks(): Promise<number> {
-  const allTasks = await tasksService.listRaw();
   const today = todayIso();
+  // A holiday isn't a working day: don't make anything due on it.
+  if (await holidaysService.isHoliday(today)) return 0;
+  const allTasks = await tasksService.listRaw();
 
   // Only rows that repeat and haven't already been rolled forward today —
   // this is the row itself, not a template producing separate copies, so

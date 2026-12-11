@@ -35,3 +35,10 @@ services:
         sync: false
       - key: GOOGLE_PRIVATE_KEY
         sync: false
+      # Push notifications: `npx web-push generate-vapid-keys`; subject = "mailto:you@company.com"
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false

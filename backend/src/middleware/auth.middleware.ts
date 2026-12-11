@@ -16,6 +16,24 @@ declare global {
 }
 
 /**
+ * For endpoints an external scheduler (GitHub Actions cron) calls instead of a
+ * person: backup and the morning summary. Auth is the shared BACKUP_TOKEN
+ * secret, sent as the `x-backup-token` header or `?token=`. Unset = disabled.
+ */
+export function requireCronToken(req: Request, _res: Response, next: NextFunction): void {
+  if (!env.backupToken) {
+    next(AppError.serviceUnavailable("Disabled. Set BACKUP_TOKEN to enable it.", "BACKUP_DISABLED"));
+    return;
+  }
+  const provided = (req.header("x-backup-token") ?? "") || (req.query.token as string | undefined) || "";
+  if (provided !== env.backupToken) {
+    next(AppError.unauthorized("Invalid backup token", "INVALID_BACKUP_TOKEN"));
+    return;
+  }
+  next();
+}
+
+/**
  * Verifies the bearer token, then re-reads the doer's row so every permission
  * check downstream (requireRole, canViewAllData, canMarkAttendance, ...) sees
  * the CURRENT role/flags — not whatever they were when the token was issued.

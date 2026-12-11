@@ -2,6 +2,8 @@ import { sheetsConfig } from "../config/sheets.config";
 import { dataService, type SheetRecord } from "./data.service";
 import { activityService } from "./activity.service";
 import { usersService } from "./users.service";
+import { holidaysService } from "./holidays.service";
+import { pushService } from "./push.service";
 import { generateId, generateUuid } from "../utils/id";
 import { addTAT, deadlineAt, delayMinutes } from "../utils/tatEngine";
 import { AppError } from "../utils/AppError";
@@ -775,6 +777,7 @@ export const workflowService = {
     const [templateSteps, templateFields] = await Promise.all([
       getStepsForTemplate(input.templateId),
       getFieldsForTemplate(input.templateId),
+      holidaysService.ensureLoaded(), // deadlines below skip holidays
     ]);
     if (templateSteps.length === 0) {
       throw AppError.badRequest(`Workflow template "${input.templateId}" has no steps`);
@@ -847,6 +850,15 @@ export const workflowService = {
       detail: `Step 1 (${templateSteps[0]!.what}) is now active`,
     });
 
+    const first = templateSteps[0]!;
+    if (first.doerId !== input.requestedBy) {
+      pushService.notify([first.doerId], {
+        title: "Workflow: your turn",
+        body: `${title} — Step 1: ${first.what}`,
+        url: "/workflow",
+      });
+    }
+
     const instance: WorkflowInstance = {
       id: instanceId,
       templateId: input.templateId,
@@ -874,6 +886,7 @@ export const workflowService = {
       throw AppError.badRequest(`Step ${stepNo} is not active — cannot complete it`);
     }
     assertOwnStep(current, actorId, canManageAnyStep, "complete");
+    await holidaysService.ensureLoaded(); // the next step's deadline skips holidays
 
     const now = new Date();
     await dataService.updateById(eventsEntity, current.id, {
@@ -904,7 +917,15 @@ export const workflowService = {
       });
     }
 
-    return this.getInstanceDetail(instanceId);
+    const detail = await this.getInstanceDetail(instanceId);
+    if (next && next.doerId !== actorId) {
+      pushService.notify([next.doerId], {
+        title: "Workflow: your turn",
+        body: `${detail.instance.title} — Step ${next.stepNo}: ${next.what}`,
+        url: "/workflow",
+      });
+    }
+    return detail;
   },
 
   /**
@@ -960,7 +981,15 @@ export const workflowService = {
       });
     }
 
-    return this.getInstanceDetail(instanceId);
+    const detail = await this.getInstanceDetail(instanceId);
+    if (newReworkCount <= MAX_REWORK && previous.doerId !== actorId) {
+      pushService.notify([previous.doerId], {
+        title: "Sent back for rework",
+        body: `${detail.instance.title} — Step ${previous.stepNo}: ${reason}`,
+        url: "/workflow",
+      });
+    }
+    return detail;
   },
 };
 

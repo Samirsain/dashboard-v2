@@ -1,0 +1,32 @@
+name: MD morning summary
+
+# Sends the MD a push notification each working morning: who hasn't checked
+# in, overdue tasks, overdue workflow steps, leave to approve, open tickets.
+# Runs from GitHub (not the server's own cron) because Render's free tier
+# sleeps; this request wakes it. The server skips Sundays and holidays itself.
+#
+# Uses the same two repo secrets as backup.yml: BACKEND_URL and BACKUP_TOKEN.
+
+on:
+  schedule:
+    - cron: "30 4 * * 1-6" # 10:00 IST, Monday-Saturday (GitHub may run it a few minutes late)
+  workflow_dispatch: {} # "Run workflow" button in the Actions tab, to test it now
+
+jobs:
+  summary:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger morning summary
+        env:
+          BACKEND_URL: ${{ secrets.BACKEND_URL }}
+          BACKUP_TOKEN: ${{ secrets.BACKUP_TOKEN }}
+        run: |
+          if [ -z "$BACKEND_URL" ] || [ -z "$BACKUP_TOKEN" ]; then
+            echo "::error::BACKEND_URL and BACKUP_TOKEN repo secrets must be set."
+            exit 1
+          fi
+          curl -fsS -X POST "$BACKEND_URL/api/notifications/daily-summary" \
+            -H "x-backup-token: $BACKUP_TOKEN" \
+            --max-time 180 \
+            --retry 4 --retry-delay 30 --retry-all-errors \
+            -w "\nHTTP %{http_code}\n"

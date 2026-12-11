@@ -363,6 +363,38 @@ export const sheetsConfig = {
     },
     "WORKFLOW_STEP_EVENTS"
   ),
+  /** Company holidays — one row per date. Skipped like Sundays by TAT, checklists and recurring tasks. */
+  holidays: entity(
+    "HOLIDAYS",
+    "holidays",
+    "Date",
+    {
+      Date: "date",
+      Name: "name",
+      CreatedAt: "created_at",
+    },
+    "HOLIDAYS"
+  ),
+  /** Leave applications. Approving one writes Leave/Half Day into attendance. */
+  leaveRequests: entity(
+    "LEAVE_REQUESTS",
+    "leave_requests",
+    "Leave ID",
+    {
+      "Leave ID": "id",
+      "Employee ID": "employee_id",
+      From: "from_date",
+      To: "to_date",
+      Type: "type",
+      Reason: "reason",
+      Status: "status",
+      "Decided By": "decided_by",
+      "Decided At": "decided_at",
+      "Decision Note": "decision_note",
+      CreatedAt: "created_at",
+    },
+    "LEAVE_REQUESTS"
+  ),
 };
 
 export type SheetEntityKey = keyof typeof sheetsConfig;

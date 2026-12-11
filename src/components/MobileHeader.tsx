@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import BrandLogo from "@/components/BrandLogo";
+import NotificationBell from "@/components/NotificationBell";
 import { useAuth } from "@/lib/auth-context";
 import { canAccessAllTasks, canAccessInventory, canManageDoers, canViewTeamPerformance } from "@/lib/access";
 import { api } from "@/lib/api";
@@ -96,18 +97,21 @@ export default function MobileHeader({ ticketAlert = false }: { ticketAlert?: bo
         <Link href="/" aria-label="Dashboard home">
           <BrandLogo iconOnly className="h-8 w-auto text-on-surface" />
         </Link>
-        {/* Help Ticket lives up here on phones; the dot means a ticket is open
-            (the dashboard passes it — elsewhere the icon is just a shortcut). */}
-        <Link
-          href="/help-ticket"
-          aria-label={ticketAlert ? "Help Ticket — open tickets" : "Help Ticket"}
-          className="-mr-2 relative flex h-11 w-11 items-center justify-center text-on-surface"
-        >
-          <Icon name="support_agent" filled={isActive("/help-ticket")} />
-          {ticketAlert && (
-            <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full border-2 border-surface bg-error" />
-          )}
-        </Link>
+        <div className="-mr-2 flex items-center">
+          <NotificationBell />
+          {/* Help Ticket lives up here on phones; the dot means a ticket is open
+              (the dashboard passes it — elsewhere the icon is just a shortcut). */}
+          <Link
+            href="/help-ticket"
+            aria-label={ticketAlert ? "Help Ticket — open tickets" : "Help Ticket"}
+            className="relative flex h-11 w-11 items-center justify-center text-on-surface"
+          >
+            <Icon name="support_agent" filled={isActive("/help-ticket")} />
+            {ticketAlert && (
+              <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full border-2 border-surface bg-error" />
+            )}
+          </Link>
+        </div>
       </header>
 
       <nav
@@ -247,6 +251,9 @@ export default function MobileHeader({ ticketAlert = false }: { ticketAlert?: bo
               )}
               <Link href="/attendance" className={rowFor("/attendance")}>
                 <Icon name="badge" /> Attendance
+              </Link>
+              <Link href="/leave" className={rowFor("/leave")}>
+                <Icon name="event_busy" /> Leave &amp; Holidays
               </Link>
               {canViewTeamPerformance(user) && (
                 <Link href="/team-performance" className={rowFor("/team-performance")}>

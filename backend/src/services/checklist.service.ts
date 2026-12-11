@@ -1,6 +1,7 @@
 import { sheetsConfig } from "../config/sheets.config";
 import { dataService, type SheetRecord } from "./data.service";
 import { activityService } from "./activity.service";
+import { holidaysService } from "./holidays.service";
 import { generateId } from "../utils/id";
 import { formatTimestamp, shouldGenerateForFrequency, todayIso } from "../utils/date";
 import { AppError } from "../utils/AppError";
@@ -219,6 +220,8 @@ export const checklistService = {
    */
   async generateInstancesForDate(date: Date = new Date()): Promise<ChecklistInstance[]> {
     const dateIso = todayIso(date);
+    // Nobody works on a company holiday, so nothing is due that day.
+    if (await holidaysService.isHoliday(dateIso)) return [];
     const [templates, existingToday] = await Promise.all([
       this.listTemplates(),
       this.listInstances({ date: dateIso }),

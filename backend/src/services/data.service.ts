@@ -71,11 +71,55 @@ function fail(operation: string, error: { message?: string; code?: string } | nu
   throw new AppError(`Database error during ${operation}: ${message}`, 502, "DB_ERROR");
 }
 
+/**
+ * Every row of a table (optionally where `column` is one of `values`).
+ *
+ * PostgREST returns at most "Max rows" per request (1000 by default on
+ * Supabase) and silently drops the rest — no error, just a short list. So the
+ * first request also asks for the total. If that one page held everything —
+ * the usual case, and the same query as before — that's the answer. If not,
+ * the full set is read page by page, ordered by the id column so pages
+ * neither overlap nor skip rows.
+ */
+async function selectAll(
+  entity: SheetEntityConfig,
+  operation: string,
+  where?: { column: string; values: string[] }
+): Promise<SheetRecord[]> {
+  const query = (count: boolean) => {
+    let q = getSupabase()
+      .from(entity.table)
+      .select("*", count ? { count: "exact" } : undefined);
+    if (where) {
+      q = where.values.length === 1 ? q.eq(where.column, where.values[0]!) : q.in(where.column, where.values);
+    }
+    return q;
+  };
+  const toRecords = (rows: unknown[] | null) =>
+    (rows ?? []).map((row) => rowToRecord(entity, row as Record<string, unknown>));
+
+  const first = await query(true);
+  if (first.error) fail(operation, first.error);
+  const pageSize = first.data?.length ?? 0;
+  const total = first.count ?? pageSize;
+  if (pageSize === 0 || total <= pageSize) return toRecords(first.data);
+
+  const idColumn = idColumnName(entity);
+  const offsets: number[] = [];
+  for (let offset = 0; offset < total; offset += pageSize) offsets.push(offset);
+  const pages = await Promise.all(
+    offsets.map(async (offset) => {
+      const { data, error } = await query(false).order(idColumn).range(offset, offset + pageSize - 1);
+      if (error) fail(operation, error);
+      return toRecords(data);
+    })
+  );
+  return pages.flat();
+}
+
 export const dataService = {
   async findAll(entity: SheetEntityConfig): Promise<SheetRecord[]> {
-    const { data, error } = await getSupabase().from(entity.table).select("*");
-    if (error) fail(`findAll(${entity.table})`, error);
-    return (data ?? []).map((row) => rowToRecord(entity, row as Record<string, unknown>));
+    return selectAll(entity, `findAll(${entity.table})`);
   },
 
   async findById(entity: SheetEntityConfig, id: string): Promise<SheetRecord | null> {
@@ -95,10 +139,10 @@ export const dataService = {
    * hundred thousand — this pushes it down to Postgres instead.
    */
   async findWhere(entity: SheetEntityConfig, header: string, value: string): Promise<SheetRecord[]> {
-    const column = columnFor(entity, header);
-    const { data, error } = await getSupabase().from(entity.table).select("*").eq(column, value);
-    if (error) fail(`findWhere(${entity.table}, ${header})`, error);
-    return (data ?? []).map((row) => rowToRecord(entity, row as Record<string, unknown>));
+    return selectAll(entity, `findWhere(${entity.table}, ${header})`, {
+      column: columnFor(entity, header),
+      values: [value],
+    });
   },
 
   /**
@@ -119,11 +163,9 @@ export const dataService = {
     for (let i = 0; i < unique.length; i += CHUNK) chunks.push(unique.slice(i, i + CHUNK));
 
     const results = await Promise.all(
-      chunks.map(async (chunk) => {
-        const { data, error } = await getSupabase().from(entity.table).select("*").in(column, chunk);
-        if (error) fail(`findWhereIn(${entity.table}, ${header})`, error);
-        return (data ?? []).map((row) => rowToRecord(entity, row as Record<string, unknown>));
-      })
+      chunks.map((chunk) =>
+        selectAll(entity, `findWhereIn(${entity.table}, ${header})`, { column, values: chunk })
+      )
     );
     return results.flat();
   },

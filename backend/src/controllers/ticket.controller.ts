@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { ticketService } from "../services/ticket.service";
 import { usersService } from "../services/users.service";
+import { pushService } from "../services/push.service";
 import { AppError } from "../utils/AppError";
 
 /** Tickets are raised *with* management, so only these roles can receive one. */
@@ -47,6 +48,11 @@ export class TicketController {
         assigned_to_id: recipient.id,
         assigned_to_name: recipient.name,
       });
+      pushService.notify([recipient.id], {
+        title: "New help ticket",
+        body: `${user.name}: ${ticket.title}`,
+        url: `/help-ticket/${ticket.id}`,
+      });
       res.status(201).json(ticket);
     } catch (err) {
       next(err);
@@ -87,6 +93,15 @@ export class TicketController {
         throw AppError.forbidden("This ticket isn't yours to change.");
       }
       const ticket = await ticketService.updateTicketStatus(req.params.id as string, status);
+      // Whoever didn't make the change hears about it.
+      const other = existing.employee_id === req.user!.sub ? existing.assigned_to_id : existing.employee_id;
+      if (other && other !== req.user!.sub) {
+        pushService.notify([other], {
+          title: `Ticket ${String(status).toLowerCase()}`,
+          body: existing.title ?? "",
+          url: `/help-ticket/${existing.id}`,
+        });
+      }
       res.json(ticket);
     } catch (err) {
       next(err);
@@ -109,6 +124,11 @@ export class TicketController {
         solution,
         solutionType
       );
+      pushService.notify([existing.employee_id], {
+        title: "Your ticket has an answer",
+        body: existing.title ?? "",
+        url: `/help-ticket/${existing.id}`,
+      });
       res.json(ticket);
     } catch (err) {
       next(err);

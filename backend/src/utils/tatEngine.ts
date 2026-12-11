@@ -4,8 +4,8 @@ import { env } from "../config/env";
  * The Deadline Cascade engine (WFMS PRD §6-7, Model A):
  *   Planned(step_n) = addTAT(Actual(step_{n-1}), TAT(step_n))
  * Each step's own TAT governs its own window, measured business-hours-only
- * from the moment it becomes active. Calendar is LOCKED per the PRD:
- * 09:30-18:30, Sunday off (no holiday list in v1).
+ * from the moment it becomes active. Calendar: 09:30-18:30, Sunday off, plus
+ * whatever dates are in the holidays table (see setHolidays).
  */
 
 const WORK_START = { hour: 9, minute: 30 };
@@ -52,8 +52,19 @@ function zonedDate(year: number, month: number, day: number, hour: number, minut
   return new Date(naiveUtc + offsetMs);
 }
 
-function isSunday(date: Date): boolean {
-  return partsInTz(date).weekday === "Sun";
+/** YYYY-MM-DD dates that are off, kept in sync by holidaysService. */
+let holidays = new Set<string>();
+
+export function setHolidays(dates: Iterable<string>): void {
+  holidays = new Set(dates);
+}
+
+/** Sunday or a company holiday — no business hours that day. */
+function isOffDay(date: Date): boolean {
+  const p = partsInTz(date);
+  if (p.weekday === "Sun") return true;
+  const iso = `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
+  return holidays.has(iso);
 }
 
 function startOfWorkDay(date: Date): Date {
@@ -73,16 +84,16 @@ function addCalendarDay(date: Date): Date {
   return new Date(noon.getTime() + 24 * 3600 * 1000);
 }
 
-/** Rolls forward to the next working day (skipping Sundays), returning its start-of-day. */
+/** Rolls forward to the next working day (skipping Sundays and holidays), returning its start-of-day. */
 function nextWorkingDayStart(date: Date): Date {
   let d = addCalendarDay(date);
-  while (isSunday(d)) d = addCalendarDay(d);
+  while (isOffDay(d)) d = addCalendarDay(d);
   return startOfWorkDay(d);
 }
 
 /** Snaps a moment forward to the next point that's inside working hours on a working day. */
 function nextWorkingMoment(date: Date): Date {
-  if (isSunday(date)) return nextWorkingDayStart(date);
+  if (isOffDay(date)) return nextWorkingDayStart(date);
   const dayStart = startOfWorkDay(date);
   const dayEnd = endOfWorkDay(date);
   if (date < dayStart) return dayStart;
@@ -91,16 +102,16 @@ function nextWorkingMoment(date: Date): Date {
 }
 
 /**
- * Adds `hours` of business time to `start`, skipping non-working hours and
- * Sundays, rolling the remainder across day boundaries.
+ * Adds `hours` of business time to `start`, skipping non-working hours,
+ * Sundays and holidays, rolling the remainder across day boundaries.
  */
 export function addBusinessHours(start: Date, hours: number): Date {
   return addBusinessMinutes(start, hours * 60);
 }
 
 /**
- * Adds `minutes` of business time to `start`, skipping non-working hours and
- * Sundays, rolling the remainder across day boundaries. Short steps ("15m")
+ * Adds `minutes` of business time to `start`, skipping non-working hours,
+ * Sundays and holidays, rolling the remainder across day boundaries. Short steps ("15m")
  * are common, so minutes — not hours — is the underlying unit.
  */
 export function addBusinessMinutes(start: Date, minutes: number): Date {

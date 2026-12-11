@@ -102,6 +102,7 @@ Har page `AuthGuard` + `SideNav` + `MobileHeader` wrapper me hai, aur sab
 | `/settings` | **User (Doer) Management** — create doer, lists & access management, password reset, PC permission toggles, "reassign all work". |
 | `/help-ticket`, `/help-ticket/new`, `/help-ticket/[id]` | IT/HR help ticket system — list, create, detail/status update. |
 | `/ims` | **Inventory Management System** — Items / Transactions / Stock Ledger / Reorder Sheet tabs. |
+| `/leave` | **Leave & Holidays** — leave apply/approve, company holiday list. |
 
 ---
 
@@ -227,6 +228,30 @@ PerformanceScore  = 100 + NegativeScore
   `POST /api/backup/run` (shared secret `x-backup-token` header ke saath)
   call karke server ko jagata hai aur backup trigger karta hai.
 
+### 5.12 Leave & Holidays
+- **Holidays**: MD (ya "Edit Attendance" wala PC) `/leave` page se date + naam
+  daal ke holiday add/remove karta hai — koi ready-made list nahi, company khud
+  decide karti hai. Holiday ko Sunday ki tarah treat kiya jaata hai: workflow
+  TAT deadlines skip karti hain, checklist instances nahi bante, recurring tasks
+  aage nahi badhte, attendance day view pe banner aata hai.
+- **Leave request**: koi bhi employee Full Day / Half Day leave apply karta hai
+  (max 31 din). Approver (wahi MD / Edit-Attendance PC) approve karta hai to
+  har working day (Sunday + holiday chhod ke) attendance mein "Leave" /
+  "Half Day" mark ho jaata hai; jis din check-in ho chuka ho wo nahi chhua jaata.
+  Pending request employee khud withdraw kar sakta hai.
+
+### 5.13 Push Notifications (Web Push)
+- Browser/phone notifications, koi third-party paid API nahi — sirf VAPID keys.
+  Bell icon (desktop: sidebar neeche, phone: top bar) se har device pe on/off.
+  iPhone pe sirf tab jab app Home Screen pe add ho (iOS 16.4+).
+- Kab aata hai: naya task / reassign, workflow step ki baari, rework ke liye
+  wapas, naya ticket / ticket ka jawab / status change, leave request /
+  decision.
+- **MD morning summary**: `.github/workflows/daily-summary.yml` Mon–Sat 10:00
+  IST pe `POST /api/notifications/daily-summary` call karta hai → MD ko ek
+  notification: kaun check-in nahi hua, on leave, overdue tasks, due today,
+  overdue workflow steps, leave to approve, open tickets. Sunday/holiday pe skip.
+
 ---
 
 ## 6. Backend architecture (`backend/src/`)
@@ -274,7 +299,7 @@ read), (2) periodic backup destination.
 | Domain | Base path | Highlights |
 |---|---|---|
 | Health | `/api/health` | No auth — DB/Sheets config status |
-| Auth | `/api/auth` | `POST /login` (rate-limited), `POST /register`, `GET /me` |
+| Auth | `/api/auth` | `POST /login` (rate-limited), `GET /me`. Public sign-up nahi hai — accounts Settings (`POST /users`) se bante hain |
 | Users | `/api/users` | CRUD doers, `POST /:id/reset-password` — `canManageDoers` gated |
 | Tasks | `/api/tasks` | CRUD, `/reassign-all-work`, `/:id/revision(s)`, bulk delete-completed |
 | Checklist | `/api/checklist` | templates + instances CRUD, `/today`, `/generate` |
@@ -289,6 +314,8 @@ read), (2) periodic backup destination.
 | Attendance | `/api/attendance` | mark, check-in/out, history/range, `/alerts` (10h+ pending checkout), MD-only wipe/recompute |
 | IMS | `/api/ims` | items, transactions, stock-ledger, reorder-sheet — all `canAccessInventory` |
 | Performance | `/api/performance` | `GET /dgmax` — `canViewTeamPerformance` |
+| Leave | `/api/leave` | `holidays` (GET sab; POST/DELETE `canEditAttendance`), `requests` (GET/POST, `/:id/decision` `canEditAttendance`, DELETE own pending) |
+| Notifications | `/api/notifications` | `public-key`, `subscribe`, `unsubscribe`, `test`; `POST /daily-summary` — shared-secret `x-backup-token` |
 
 ---
 
@@ -322,6 +349,7 @@ GOOGLE_SHEETS_SPREADSHEET_ID / GOOGLE_SPREADSHEET_ID
 SHEET_<ENTITY>_NAME  (optional tab-name overrides)
 SCHEDULER_ENABLED, SCHEDULER_DAILY_CRON, SCHEDULER_BACKUP_CRON, SCHEDULER_TIMEZONE
 LOG_LEVEL
+VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT   (push notifications; unset = off)
 ```
 
 **Frontend:**
@@ -329,7 +357,7 @@ LOG_LEVEL
 NEXT_PUBLIC_API_BASE_URL   (default http://localhost:4000/api)
 ```
 
-**GitHub Actions:** `BACKEND_URL`, `BACKUP_TOKEN` (backup.yml ke liye).
+**GitHub Actions:** `BACKEND_URL`, `BACKUP_TOKEN` (backup.yml aur daily-summary.yml dono ke liye).
 
 ⚠️ Koi `.env.example` file repo me nahi hai — sab kuch inline code comments
 (`backend/src/config/env.ts`) aur `backend/README.md` me hi documented hai.

@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, clearToken, getToken, setToken, ApiError } from "./api";
+import { currentSubscription } from "./push";
 import type { Doer } from "./types";
 
 interface AuthContextValue {
@@ -98,6 +99,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(() => {
+    // Stop this device receiving the signed-out user's notifications. The
+    // server drops its copy the next time a send to it is refused.
+    void currentSubscription()
+      .then((s) => s?.unsubscribe())
+      .catch(() => {});
     clearToken();
     writeCachedUser(null);
     setUser(null);

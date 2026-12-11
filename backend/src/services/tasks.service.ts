@@ -3,6 +3,7 @@ import { dataService, type SheetRecord } from "./data.service";
 import { activityService } from "./activity.service";
 import { revisionsService } from "./revisions.service";
 import { usersService } from "./users.service";
+import { pushService } from "./push.service";
 import { buildOriginalDueDates } from "../utils/dueDates";
 import { generateUuid } from "../utils/id";
 import { formatTimestamp, isBeforeToday, isToday, isWithinNextDays, todayIso } from "../utils/date";
@@ -166,6 +167,14 @@ export const tasksService = {
       detail: `Assigned to ${doer.name}, due ${input.dueDate}`,
     });
 
+    if (input.assignedDoerId !== input.createdBy) {
+      pushService.notify([input.assignedDoerId], {
+        title: "New task",
+        body: `${task.title} · due ${input.dueDate}`,
+        url: "/",
+      });
+    }
+
     return task;
   },
 
@@ -180,6 +189,11 @@ export const tasksService = {
     actorUserId: string
   ): Promise<Task> {
     const patch: Partial<SheetRecord> = { UpdatedAt: formatTimestamp() };
+    // Edit forms resend the doer unchanged, so only a real change is a reassignment worth a notification.
+    const previousDoerId =
+      updates.assignedDoerId !== undefined
+        ? ((await dataService.findById(entity, id))?.["Assigned Doer ID"] ?? "")
+        : undefined;
     if (updates.listId !== undefined) patch["List ID"] = updates.listId;
     if (updates.assignedDoerId !== undefined) {
       const doer = await requireDoer(updates.assignedDoerId);
@@ -204,6 +218,18 @@ export const tasksService = {
       task: task.title,
       detail: updates.status ? `Status set to ${updates.status}` : "Task details updated",
     });
+
+    if (
+      updates.assignedDoerId &&
+      updates.assignedDoerId !== previousDoerId &&
+      updates.assignedDoerId !== actorUserId
+    ) {
+      pushService.notify([updates.assignedDoerId], {
+        title: "Task assigned to you",
+        body: `${task.title}${task.dueDate ? ` · due ${task.dueDate}` : ""}`,
+        url: "/",
+      });
+    }
 
     return task;
   },

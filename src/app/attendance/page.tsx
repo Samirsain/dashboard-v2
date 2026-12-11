@@ -26,6 +26,7 @@ import type {
   AttendanceStatus,
   CheckoutAlert,
   CheckoutAlertResponse,
+  Holiday,
 } from "@/lib/types";
 
 function todayIso(): string {
@@ -464,6 +465,13 @@ function ManagerView({ isAdmin, canEdit }: { isAdmin: boolean; canEdit: boolean 
   const [rosterOpen, setRosterOpen] = useState(false);
   const [rosterError, setRosterError] = useState("");
   const [hiddenEmployeeIds, setHiddenEmployeeIds] = useState(readHiddenEmployeeIds);
+  // So a holiday is flagged before anyone marks people Absent on it.
+  const [holidays, setHolidays] = useState<Holiday[]>([]);
+  const holiday = holidays.find((h) => h.date === date);
+
+  useEffect(() => {
+    api.get<Holiday[]>("/leave/holidays").then(setHolidays).catch(() => {});
+  }, []);
 
   useEffect(() => {
     function syncHiddenEmployees(event: StorageEvent) {
@@ -652,6 +660,11 @@ function ManagerView({ isAdmin, canEdit }: { isAdmin: boolean; canEdit: boolean 
 
   return (
     <div className="flex flex-col gap-stack-lg">
+      {holiday && (
+        <p role="status" className="font-label-sm text-sm border border-on-surface bg-surface-container px-3 py-2">
+          {formatDMY(holiday.date)} is a holiday: {holiday.name}. No attendance needed.
+        </p>
+      )}
       {error && (
         <p className="font-label-sm text-sm text-error border border-error px-3 py-2">{error}</p>
       )}

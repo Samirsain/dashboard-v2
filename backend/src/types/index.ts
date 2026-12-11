@@ -68,6 +68,32 @@ export interface Attendance {
   updatedAt: string;
 }
 
+/** A company holiday. Mirrors src/lib/types.ts. */
+export interface Holiday {
+  date: string; // YYYY-MM-DD
+  name: string;
+}
+
+export type LeaveType = "Full Day" | "Half Day";
+export type LeaveStatus = "Pending" | "Approved" | "Rejected";
+
+/** A leave application. Mirrors src/lib/types.ts. */
+export interface LeaveRequest {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  fromDate: string; // YYYY-MM-DD
+  toDate: string; // YYYY-MM-DD, inclusive
+  type: LeaveType;
+  reason: string;
+  status: LeaveStatus;
+  decidedBy: string;
+  decidedByName: string;
+  decidedAt: string;
+  decisionNote: string;
+  createdAt: string;
+}
+
 export interface UserWithSecrets extends User {
   passwordHash: string;
 }
