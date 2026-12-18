@@ -23,6 +23,7 @@ import type {
   Attendance,
   AttendanceDayRow,
   AttendanceRangeRow,
+  AttendanceRosterEmployee,
   AttendanceStatus,
   CheckoutAlert,
   CheckoutAlertResponse,
@@ -249,18 +250,6 @@ function CheckoutAlertBanner({
 const fieldCls =
   "min-h-[40px] border border-on-surface bg-surface px-3 py-2 font-data-mono text-sm text-on-surface focus:outline-2 focus:outline-offset-[-2px] focus:outline-on-surface";
 
-const HIDDEN_ATTENDANCE_KEY = "tm_attendance_hidden_employees";
-
-function readHiddenEmployeeIds(): Set<string> {
-  if (typeof window === "undefined") return new Set();
-  try {
-    const saved: unknown = JSON.parse(window.localStorage.getItem(HIDDEN_ATTENDANCE_KEY) ?? "[]");
-    return new Set(Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string") : []);
-  } catch {
-    return new Set();
-  }
-}
-
 const STATUS_STYLES: Record<string, string> = {
   Present: "bg-primary/20 text-on-surface",
   Late: "bg-yellow-100 text-on-surface",
@@ -463,25 +452,13 @@ function ManagerView({ isAdmin, canEdit }: { isAdmin: boolean; canEdit: boolean 
   // The Monthly Report is folded by default; its data loads on first open.
   const [reportOpen, setReportOpen] = useState(false);
   const [rosterOpen, setRosterOpen] = useState(false);
-  const [rosterError, setRosterError] = useState("");
-  const [hiddenEmployeeIds, setHiddenEmployeeIds] = useState(readHiddenEmployeeIds);
+  const [rosterRevision, setRosterRevision] = useState(0);
   // So a holiday is flagged before anyone marks people Absent on it.
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const holiday = holidays.find((h) => h.date === date);
 
   useEffect(() => {
     api.get<Holiday[]>("/leave/holidays").then(setHolidays).catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    function syncHiddenEmployees(event: StorageEvent) {
-      if (event.key === HIDDEN_ATTENDANCE_KEY || event.key === null) {
-        setHiddenEmployeeIds(readHiddenEmployeeIds());
-      }
-    }
-
-    window.addEventListener("storage", syncHiddenEmployees);
-    return () => window.removeEventListener("storage", syncHiddenEmployees);
   }, []);
 
   /** Points the range report at one whole calendar month. */
@@ -491,15 +468,12 @@ function ManagerView({ isAdmin, canEdit }: { isAdmin: boolean; canEdit: boolean 
     setRangeTo(to);
   }
 
-  const visibleRangeRows = useMemo(
-    () => rangeRows.filter(({ employee }) => employee.role !== "MD" && !hiddenEmployeeIds.has(employee.id)),
-    [rangeRows, hiddenEmployeeIds],
-  );
-  const selectedReportDoer = hiddenEmployeeIds.has(reportDoer) ? "" : reportDoer;
-  const filteredRangeRows = useMemo(
-    () => selectedReportDoer ? visibleRangeRows.filter(({ employee }) => employee.id === selectedReportDoer) : visibleRangeRows,
-    [visibleRangeRows, selectedReportDoer],
-  );
+  /** Filtered range rows based on doer selection */
+  const filteredRangeRows = useMemo(() => {
+    const nonAdmins = rangeRows.filter((r) => r.employee.role !== "MD");
+    if (!reportDoer) return nonAdmins;
+    return nonAdmins.filter((r) => r.employee.id === reportDoer);
+  }, [rangeRows, reportDoer]);
 
   /** Summary totals for the filtered range */
   const rangeSummary = useMemo(() => {
@@ -558,11 +532,11 @@ function ManagerView({ isAdmin, canEdit }: { isAdmin: boolean; canEdit: boolean 
   }, [date, load]);
 
   const filteredRows = useMemo(() => {
-    const visible = rows.filter(({ employee }) => employee.role !== "MD" && !hiddenEmployeeIds.has(employee.id));
-    if (!search) return visible;
+    const nonAdmins = rows.filter((r) => r.employee.role !== "MD");
+    if (!search) return nonAdmins;
     const q = search.toLowerCase();
-    return visible.filter((r) => r.employee.name.toLowerCase().includes(q) || r.employee.department.toLowerCase().includes(q));
-  }, [rows, search, hiddenEmployeeIds]);
+    return nonAdmins.filter((r) => r.employee.name.toLowerCase().includes(q) || r.employee.department.toLowerCase().includes(q));
+  }, [rows, search]);
 
   useEffect(() => {
     if (!reportOpen) return;
@@ -586,21 +560,16 @@ function ManagerView({ isAdmin, canEdit }: { isAdmin: boolean; canEdit: boolean 
       }
     });
     return () => { current = false; };
-  }, [rangeFrom, rangeTo, reportOpen]);
+  }, [rangeFrom, rangeTo, reportOpen, rosterRevision]);
 
-  function handleRosterChange(employeeId: string, hidden: boolean) {
-    const next = readHiddenEmployeeIds();
-    if (hidden) next.add(employeeId);
-    else next.delete(employeeId);
-
-    try {
-      window.localStorage.setItem(HIDDEN_ATTENDANCE_KEY, JSON.stringify([...next]));
-      setHiddenEmployeeIds(next);
-      setRosterError("");
-      if (hidden) setReportDoer((selected) => selected === employeeId ? "" : selected);
-    } catch {
-      setRosterError("Could not save attendance visibility in this browser.");
+  function handleRosterChange(employee: AttendanceRosterEmployee) {
+    if (employee.hiddenFromAttendance) {
+      setRows((list) => list.filter((row) => row.employee.id !== employee.id));
+      setRangeRows((list) => list.filter((row) => row.employee.id !== employee.id));
+      setReportDoer((selected) => selected === employee.id ? "" : selected);
     }
+    setRosterRevision((revision) => revision + 1);
+    void load();
   }
 
   async function handleCheckIn(employeeId: string) {
@@ -670,7 +639,7 @@ function ManagerView({ isAdmin, canEdit }: { isAdmin: boolean; canEdit: boolean 
       )}
 
       <CheckoutAlertBanner
-        alerts={alerts.filter(({ employee }) => !hiddenEmployeeIds.has(employee.id))}
+        alerts={alerts}
         thresholdHours={thresholdHours}
         onOpenDate={setDate}
         onFix={
@@ -705,15 +674,7 @@ function ManagerView({ isAdmin, canEdit }: { isAdmin: boolean; canEdit: boolean 
           className={`${fieldCls} ml-auto min-w-[220px] max-md:ml-0 max-md:min-w-0 max-md:flex-1`}
         />
         {user?.role === "MD" && (
-          <Button
-            disabled={loading || Boolean(error)}
-            onClick={() => {
-              setRosterError("");
-              setRosterOpen(true);
-            }}
-          >
-            Manage Attendance List
-          </Button>
+          <Button onClick={() => setRosterOpen(true)}>Manage Attendance List</Button>
         )}
       </div>
 
@@ -920,12 +881,12 @@ function ManagerView({ isAdmin, canEdit }: { isAdmin: boolean; canEdit: boolean 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2 max-md:w-full">
             <select
-              value={selectedReportDoer}
+              value={reportDoer}
               onChange={(e) => setReportDoer(e.target.value)}
               className="min-h-[40px] border border-on-surface bg-surface px-3 py-2 font-data-mono text-sm text-on-surface focus:outline-2 focus:outline-offset-[-2px] focus:outline-on-surface min-w-[200px] max-md:min-w-0 max-md:flex-1"
             >
               <option value="">All Employees</option>
-              {visibleRangeRows.map(({ employee }) => (
+              {rangeRows.filter((r) => r.employee.role !== "MD").map(({ employee }) => (
                 <option key={employee.id} value={employee.id}>{employee.name}</option>
               ))}
             </select>
@@ -1027,13 +988,7 @@ function ManagerView({ isAdmin, canEdit }: { isAdmin: boolean; canEdit: boolean 
       </details>
 
       {rosterOpen && user?.role === "MD" && (
-        <AttendanceRosterModal
-          employees={rows.map(({ employee }) => employee).filter((employee) => employee.role !== "MD")}
-          hiddenEmployeeIds={hiddenEmployeeIds}
-          error={rosterError}
-          onClose={() => setRosterOpen(false)}
-          onChange={handleRosterChange}
-        />
+        <AttendanceRosterModal onClose={() => setRosterOpen(false)} onChanged={handleRosterChange} />
       )}
 
       {datesModal && (

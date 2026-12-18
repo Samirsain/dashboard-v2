@@ -6,6 +6,7 @@ import { requirePermission } from "../middleware/role.middleware";
 import { canManageForms } from "../utils/access";
 import { idParamSchema } from "../validation/user.schema";
 import { createFormConfigSchema, updateFormMembersSchema } from "../validation/formConfig.schema";
+import { formEntrySchema } from "../validation/formEntry.schema";
 import { setFormResponseStatusSchema, rowParamSchema } from "../validation/formResponseStatus.schema";
 
 const router = Router();
@@ -19,6 +20,21 @@ router.use(requireAuth);
 router.get("/", formConfigController.list);
 router.get("/service-account", formConfigController.serviceAccount);
 router.get("/:id/responses", validate({ params: idParamSchema }), formConfigController.responses);
+// Entries of forms kept in the dashboard. Anyone with access to the form can
+// add one (as they could through the Google Form); only managers edit/delete.
+router.post("/:id/entries", validate({ params: idParamSchema, body: formEntrySchema }), formConfigController.createEntry);
+router.patch(
+  "/:id/entries/:row",
+  requirePermission(canManageForms),
+  validate({ params: rowParamSchema, body: formEntrySchema }),
+  formConfigController.updateEntry
+);
+router.delete(
+  "/:id/entries/:row",
+  requirePermission(canManageForms),
+  validate({ params: rowParamSchema }),
+  formConfigController.removeEntry
+);
 router.get("/:id/statuses", validate({ params: idParamSchema }), formConfigController.statuses);
 router.patch(
   "/:id/statuses/:row",

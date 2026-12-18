@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import MobileHeader from "@/components/MobileHeader";
 import SideNav from "@/components/SideNav";
 import AuthGuard from "@/components/AuthGuard";
+import { Button, ErrorNote, fieldClass, Modal } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { canManageForms } from "@/lib/access";
@@ -252,6 +253,63 @@ function AddFormModal({
   );
 }
 
+/** Add or edit one entry of a form kept in the dashboard's own database. */
+function EntryModal({
+  form,
+  entry,
+  onClose,
+  onSaved,
+}: {
+  form: FormConfig;
+  entry: ResponseRow | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const values = new FormData(e.currentTarget);
+    const data = Object.fromEntries(form.fields.map(({ label }) => [label, String(values.get(label) ?? "")]));
+    setSaving(true);
+    setError(null);
+    try {
+      if (entry) await api.patch(`/forms/${form.id}/entries/${entry.row}`, { data });
+      else await api.post(`/forms/${form.id}/entries`, { data });
+      onSaved();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to save.");
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal title={`${entry ? "Edit" : "Add"} — ${form.name}`} onClose={onClose}>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+        {form.fields.map(({ label, required }) => (
+          <label key={label} className="flex flex-col gap-1.5 text-sm text-on-surface">
+            <span>{label}{required ? " *" : ""}</span>
+            <input
+              name={label}
+              type={/number|mobile|phone/i.test(label) ? "tel" : "text"}
+              required={required}
+              maxLength={1000}
+              defaultValue={entry?.data[label] ?? ""}
+              className={fieldClass}
+            />
+          </label>
+        ))}
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 /** Self-contained: fetches + polls one form's responses and renders its table. */
 function FormResponsesSection({
   form,
@@ -274,6 +332,10 @@ function FormResponsesSection({
   // enquiries are in progress vs done.
   const [statusFilter, setStatusFilter] = useState<"" | FormResponseStatusValue | "unset">("");
   const [page, setPage] = useState(0);
+  // Kept in our database (not Google): entries can be added/edited right here.
+  const isLocal = form.fields.length > 0;
+  // undefined = closed, null = adding, a row = editing it.
+  const [editing, setEditing] = useState<ResponseRow | null | undefined>(undefined);
 
   async function load(opts: { silent?: boolean } = {}) {
     if (!opts.silent) setLoading(true);
@@ -311,6 +373,17 @@ function FormResponsesSection({
     }
   }
 
+  async function handleDeleteEntry(entry: ResponseRow) {
+    const name = entry.data[form.fields[0]?.label ?? ""] || "this entry";
+    if (!confirm(`Delete "${name}" from ${form.name}? This can't be undone.`)) return;
+    try {
+      await api.delete(`/forms/${form.id}/entries/${entry.row}`);
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : "Failed to delete.");
+    }
+    load({ silent: true });
+  }
+
   const headers = responses?.headers ?? [];
 
   const filteredRows = useMemo(() => {
@@ -343,7 +416,11 @@ function FormResponsesSection({
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <CopyLinkButton link={form.formLink} />
+          {isLocal ? (
+            <Button variant="primary" onClick={() => setEditing(null)}>+ Add Entry</Button>
+          ) : (
+            <CopyLinkButton link={form.formLink} />
+          )}
           <button
             onClick={() => exportResponsesToCsv(form.name, headers, filteredRows, statuses)}
             disabled={filteredRows.length === 0}
@@ -462,6 +539,12 @@ function FormResponsesSection({
                         {STATUS_LABELS[status]}
                       </span>
                     )}
+                    {isLocal && canEditStatus && (
+                      <span className="ml-2 inline-flex gap-2">
+                        <Button size="sm" onClick={() => setEditing(r)}>Edit</Button>
+                        <Button size="sm" variant="danger" onClick={() => handleDeleteEntry(r)}>Delete</Button>
+                      </span>
+                    )}
                   </td>
                 </tr>
               );
@@ -497,6 +580,18 @@ function FormResponsesSection({
             </button>
           </div>
         </div>
+      )}
+
+      {editing !== undefined && (
+        <EntryModal
+          form={form}
+          entry={editing}
+          onClose={() => setEditing(undefined)}
+          onSaved={() => {
+            setEditing(undefined);
+            load({ silent: true });
+          }}
+        />
       )}
     </div>
   );
@@ -571,8 +666,8 @@ function FormsInner() {
   }
 
   async function handleDelete(form: FormConfig) {
-    if (!confirm(`Remove "${form.name}" from the Form list? The Google Sheet itself is untouched.`))
-      return;
+    const kept = form.fields.length > 0 ? "Its entries stay in the database but won't be visible here." : "The Google Sheet itself is untouched.";
+    if (!confirm(`Remove "${form.name}" from the Form list? ${kept}`)) return;
     try {
       await api.delete(`/forms/${form.id}`);
       setForms((prev) => prev.filter((f) => f.id !== form.id));

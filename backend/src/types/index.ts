@@ -16,6 +16,7 @@ export interface User {
   canViewAll: boolean;
   /** When true, this doer can mark attendance for every employee (Attendance Manager). Admin always can too. */
   isAttendanceManager: boolean;
+  hiddenFromAttendance: boolean;
   /**
    * When true, this user is an "assistant admin": they get the full admin
    * experience (they'll normally also have role "Admin") EXCEPT the ability to
@@ -144,6 +145,8 @@ export interface FormConfig {
   sheetName: string;
   /** The shareable Google Form URL (for copying/sending) — separate from the response Sheet. */
   formLink: string;
+  /** Set = entries are kept in the dashboard's own database with these fields; empty = read from the Google Sheet. */
+  fields: Array<{ label: string; required: boolean }>;
   /** Doer IDs granted access to this form's responses. Admin always sees everything. */
   memberIds: string[];
   createdAt: string;

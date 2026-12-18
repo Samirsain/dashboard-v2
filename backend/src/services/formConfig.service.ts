@@ -6,6 +6,15 @@ import type { FormConfig, JwtClaims } from "../types";
 
 const entity = sheetsConfig.formConfigs;
 
+function parseFields(raw: string): FormConfig["fields"] {
+  if (!raw) return [];
+  try {
+    return JSON.parse(raw) as FormConfig["fields"];
+  } catch {
+    return [];
+  }
+}
+
 function toFormConfig(record: SheetRecord): FormConfig {
   const raw = record["Members"] ?? "";
   return {
@@ -14,6 +23,7 @@ function toFormConfig(record: SheetRecord): FormConfig {
     spreadsheetId: record["Spreadsheet ID"] ?? "",
     sheetName: record["Sheet Name"] ?? "",
     formLink: record["Form Link"] ?? "",
+    fields: parseFields(record["Fields"] ?? ""),
     memberIds: raw
       .split(",")
       .map((s) => s.trim())
@@ -22,7 +32,7 @@ function toFormConfig(record: SheetRecord): FormConfig {
   };
 }
 
-type CreateFormConfigInput = Omit<FormConfig, "id" | "createdAt" | "memberIds"> & {
+type CreateFormConfigInput = Omit<FormConfig, "id" | "createdAt" | "memberIds" | "fields"> & {
   memberIds?: string[];
 };
 

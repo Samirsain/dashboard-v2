@@ -7,6 +7,7 @@ import { canEditAttendance } from "../utils/access";
 import {
   attendanceDateQuerySchema,
   attendanceRangeQuerySchema,
+  rosterVisibilitySchema,
   markStatusSchema,
   checkInOutSchema,
   remarksSchema,
@@ -24,6 +25,8 @@ router.get("/today", attendanceController.today);
 router.get("/history", validate({ query: attendanceDateQuerySchema }), attendanceController.history);
 router.get("/day", validate({ query: attendanceDateQuerySchema }), attendanceController.day);
 router.get("/range", validate({ query: attendanceRangeQuerySchema }), attendanceController.range);
+router.get("/roster", requireRole("MD"), attendanceController.roster);
+router.patch("/roster", requireRole("MD"), validate({ body: rosterVisibilitySchema }), attendanceController.setRosterVisibility);
 // Forgotten check-outs (10h+). Everyone may call it: a marker gets the whole
 // team, anyone else only their own rows.
 router.get("/alerts", attendanceController.alerts);

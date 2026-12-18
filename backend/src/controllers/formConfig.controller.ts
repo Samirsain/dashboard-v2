@@ -5,6 +5,8 @@ import { env } from "../config/env";
 import { formConfigService } from "../services/formConfig.service";
 import { formResponsesService } from "../services/formResponses.service";
 import { formResponseStatusService } from "../services/formResponseStatus.service";
+import { formEntriesService } from "../services/formEntries.service";
+import type { FormEntryInput } from "../validation/formEntry.schema";
 import type { CreateFormConfigInput } from "../validation/formConfig.schema";
 import type { SetFormResponseStatusInput } from "../validation/formResponseStatus.schema";
 
@@ -48,6 +50,21 @@ export const formConfigController = {
 
   responses: asyncHandler(async (req: Request, res: Response) => {
     ok(res, await formResponsesService.getResponses(req.params.id as string, req.user));
+  }),
+
+  createEntry: asyncHandler(async (req: Request, res: Response) => {
+    const { data } = req.body as FormEntryInput;
+    created(res, await formEntriesService.create(req.params.id as string, data, req.user!));
+  }),
+
+  updateEntry: asyncHandler(async (req: Request, res: Response) => {
+    const { data } = req.body as FormEntryInput;
+    ok(res, await formEntriesService.update(req.params.id as string, req.params.row as string, data, req.user!));
+  }),
+
+  removeEntry: asyncHandler(async (req: Request, res: Response) => {
+    await formEntriesService.remove(req.params.id as string, req.params.row as string, req.user!);
+    ok(res, { deleted: true });
   }),
 
   statuses: asyncHandler(async (req: Request, res: Response) => {

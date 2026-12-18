@@ -21,6 +21,7 @@ function toUser(record: SheetRecord): User {
     status: (record["Status"] as UserStatus) || "Active",
     canViewAll: (record["Can View All"] ?? "").toLowerCase() === "true",
     isAttendanceManager: (record["Is Attendance Manager"] ?? "").toLowerCase() === "true",
+    hiddenFromAttendance: (record["Hidden From Attendance"] ?? "").toLowerCase() === "true",
     isAssistant: (record["Is Assistant"] ?? "").toLowerCase() === "true",
     canDeleteTask: (record["Can Delete Task"] ?? "").toLowerCase() === "true",
     canManageDoers: (record["Can Manage Doers"] ?? "").toLowerCase() === "true",
@@ -157,6 +158,7 @@ export const usersService = {
         | "status"
         | "employeeCode"
         | "isAttendanceManager"
+        | "hiddenFromAttendance"
         | "isAssistant"
         | "canDeleteTask"
         | "canManageDoers"
@@ -180,6 +182,8 @@ export const usersService = {
     if (updates.employeeCode !== undefined) patch["Employee Code"] = updates.employeeCode;
     if (updates.isAttendanceManager !== undefined)
       patch["Is Attendance Manager"] = String(updates.isAttendanceManager);
+    if (updates.hiddenFromAttendance !== undefined)
+      patch["Hidden From Attendance"] = String(updates.hiddenFromAttendance);
     if (updates.isAssistant !== undefined)
       patch["Is Assistant"] = String(updates.isAssistant);
     if (updates.canDeleteTask !== undefined)

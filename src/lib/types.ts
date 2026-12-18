@@ -58,6 +58,10 @@ export interface AttendanceDayRow {
   attendance: Attendance | null;
 }
 
+export type AttendanceRosterEmployee = Pick<Doer, "id" | "name" | "department" | "employeeCode"> & {
+  hiddenFromAttendance: boolean;
+};
+
 export interface AttendanceRangeRow {
   employee: Doer;
   counts: Record<AttendanceStatus, number>;
@@ -104,6 +108,8 @@ export interface FormConfig {
   sheetName: string;
   /** The shareable Google Form URL (for copying/sending) — separate from the response Sheet. */
   formLink: string;
+  /** Set = entries are kept in the dashboard's own database with these fields; empty = read from the Google Sheet. */
+  fields: Array<{ label: string; required: boolean }>;
   /** Doer IDs granted access to this form's responses. Admin always sees everything. */
   memberIds: string[];
   createdAt: string;
